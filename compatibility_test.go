@@ -57,6 +57,9 @@ func TestGitHubActionsCompatibilityContract(t *testing.T) {
 		"'1.25.x'",
 		"'1.26.x'",
 		"secrets.GO_MODULES_TOKEN",
+		"GIT_CONFIG_COUNT: 1",
+		"GIT_CONFIG_KEY_0:",
+		"GIT_CONFIG_VALUE_0: https://github.com/",
 		"GOPRIVATE: github.com/justusschock/*",
 		"GONOSUMDB: github.com/justusschock/*",
 		"go mod download",
@@ -70,7 +73,7 @@ func TestGitHubActionsCompatibilityContract(t *testing.T) {
 			t.Errorf("CI workflow does not contain %q", snippet)
 		}
 	}
-	for _, forbidden := range []string{"set -x", "printenv", "echo $GO_MODULES_TOKEN", "echo ${GO_MODULES_TOKEN}"} {
+	for _, forbidden := range []string{"set -x", "printenv", "echo $GO_MODULES_TOKEN", "echo ${GO_MODULES_TOKEN}", "git config --global"} {
 		if strings.Contains(workflow, forbidden) {
 			t.Errorf("CI workflow could expose the module token via %q", forbidden)
 		}
