@@ -3,7 +3,6 @@ package eventdetection
 import (
 	"context"
 	"errors"
-	"reflect"
 	"sort"
 	"strconv"
 	"time"
@@ -34,7 +33,7 @@ func NewEngine[I, O any](options Options[I, O]) (*Engine[I, O], error) {
 	}
 	identities := make(map[string]struct{}, len(options.Detectors))
 	for _, detector := range options.Detectors {
-		if isNilDetector(detector) || detector.ID() == "" {
+		if isNilInterface(detector) || detector.ID() == "" {
 			return nil, ErrInvalidEngine
 		}
 		if _, duplicate := identities[detector.ID()]; duplicate {
@@ -134,19 +133,6 @@ func (engine *Engine[I, O]) detect(ctx context.Context, detector Detector[I, O],
 		result.event.ObservationIDs = append([]string(nil), decision.ObservationIDs...)
 	}
 	return result, nil
-}
-
-func isNilDetector[I, O any](detector Detector[I, O]) bool {
-	if detector == nil {
-		return true
-	}
-	value := reflect.ValueOf(detector)
-	switch value.Kind() {
-	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
-		return value.IsNil()
-	default:
-		return false
-	}
 }
 
 func cloneObservations[T any](observations []Observation[T]) []Observation[T] {
