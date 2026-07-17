@@ -150,6 +150,23 @@ func TestWindowOwnsObservationAttributes(t *testing.T) {
 	}
 }
 
+func TestWindowNormalizesObservationTimeOnAdd(t *testing.T) {
+	observedAt := time.Date(2026, time.July, 17, 12, 0, 0, 0, time.FixedZone("east", 2*60*60))
+	observationWindow, err := window.New[int](time.Hour, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observationWindow.Add(eventdetection.Observation[int]{ID: "observation-1", ObservedAt: observedAt, Value: 1})
+
+	got := observationWindow.Snapshot(observedAt)
+	if len(got) != 1 {
+		t.Fatalf("Snapshot() length = %d, want 1", len(got))
+	}
+	if !got[0].ObservedAt.Equal(observedAt) || got[0].ObservedAt.Location() != time.UTC {
+		t.Fatalf("Snapshot().ObservedAt = %v in %v, want equivalent UTC time", got[0].ObservedAt, got[0].ObservedAt.Location())
+	}
+}
+
 func observationIDs[T any](observations []eventdetection.Observation[T]) []string {
 	ids := make([]string, len(observations))
 	for index, observation := range observations {

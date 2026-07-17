@@ -153,6 +153,24 @@ func TestEventPublisherCopiesEventMetadataAtBoundary(t *testing.T) {
 	}
 }
 
+func TestEventPublisherNormalizesDetectedTimeAtBoundary(t *testing.T) {
+	capture := &capturePublisher[eventdetection.Event[string]]{}
+	publisher, err := eventdetection.NewEventPublisher[string](capture, "events")
+	if err != nil {
+		t.Fatal(err)
+	}
+	detectedAt := time.Date(2026, time.July, 17, 12, 0, 0, 0, time.FixedZone("west", -7*60*60))
+	event := eventdetection.Event[string]{ID: "event-1", DetectorID: "cpu", DetectedAt: detectedAt, Payload: "hot"}
+
+	if err := publisher.Publish(context.Background(), []eventdetection.Event[string]{event}); err != nil {
+		t.Fatal(err)
+	}
+	published := capture.values[0].Payload
+	if !published.DetectedAt.Equal(detectedAt) || published.DetectedAt.Location() != time.UTC {
+		t.Fatalf("published DetectedAt = %v in %v, want equivalent UTC time", published.DetectedAt, published.DetectedAt.Location())
+	}
+}
+
 type capturePublisher[T any] struct {
 	values []messaging.Envelope[T]
 }
