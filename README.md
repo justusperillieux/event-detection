@@ -2,7 +2,7 @@
 
 `go-event-detection` is a typed, transport-neutral toolkit for turning observations into events. It provides deterministic count-and-time windows, composable predicates, ordered correlation, versioned detector checkpoints, atomic deduplication, bounded parallel evaluation, and publication through `go-messaging`.
 
-The module is private, independent of Grid, and requires Go 1.26 or newer.
+The module is private, independent of Grid, and requires Go 1.22 or newer.
 
 ## Installation
 
@@ -11,13 +11,13 @@ Configure private-module access using your normal GitHub credential flow, then i
 ```bash
 go env -w GOPRIVATE='github.com/justusschock/*'
 go env -w GONOSUMDB='github.com/justusschock/*'
-go get github.com/justusschock/go-event-detection@v0.1.0
+go get github.com/justusschock/go-event-detection@v0.2.0
 ```
 
 The only non-standard-library dependencies are:
 
-- [`github.com/justusschock/go-concurrency`](https://github.com/justusschock/go-concurrency) `v0.1.0` for bounded detector evaluation;
-- [`github.com/justusschock/go-messaging`](https://github.com/justusschock/go-messaging) `v0.1.0` for the publication port and envelopes.
+- [`github.com/justusschock/go-concurrency`](https://github.com/justusschock/go-concurrency) `v0.2.0` for bounded detector evaluation;
+- [`github.com/justusschock/go-messaging`](https://github.com/justusschock/go-messaging) `v0.2.0` for the publication port and envelopes.
 
 ## End-to-end example
 
