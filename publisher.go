@@ -33,6 +33,7 @@ func (publisher *EventPublisher[T]) Publish(ctx context.Context, events []Event[
 		if err := ctx.Err(); err != nil {
 			return err
 		}
+		event.DetectedAt = event.DetectedAt.UTC()
 		event.Attributes = cloneStrings(event.Attributes)
 		event.ObservationIDs = append([]string(nil), event.ObservationIDs...)
 		envelope, err := messaging.NewEnvelope(publisher.subject, event)

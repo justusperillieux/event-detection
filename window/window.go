@@ -29,6 +29,7 @@ func (window *Window[T]) Add(observation eventdetection.Observation[T]) {
 	window.mu.Lock()
 	defer window.mu.Unlock()
 
+	observation.ObservedAt = observation.ObservedAt.UTC()
 	observation.Attributes = cloneAttributes(observation.Attributes)
 	window.items = append(window.items, observation)
 	sort.SliceStable(window.items, func(left, right int) bool {
