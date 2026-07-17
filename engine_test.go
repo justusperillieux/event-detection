@@ -282,12 +282,14 @@ func TestNewEngineRejectsInvalidConfiguration(t *testing.T) {
 	}
 	emptyID := validDetector
 	emptyID.DetectorID = ""
+	var typedNilStore *state.MemoryStore
 	tests := []struct {
 		name    string
 		options eventdetection.Options[int, string]
 	}{
 		{name: "no detectors", options: eventdetection.Options[int, string]{State: state.NewMemoryStore(), Parallelism: 1}},
 		{name: "nil state", options: eventdetection.Options[int, string]{Detectors: []eventdetection.Detector[int, string]{validDetector}, Parallelism: 1}},
+		{name: "typed nil state", options: eventdetection.Options[int, string]{Detectors: []eventdetection.Detector[int, string]{validDetector}, State: typedNilStore, Parallelism: 1}},
 		{name: "zero parallelism", options: eventdetection.Options[int, string]{Detectors: []eventdetection.Detector[int, string]{validDetector}, State: state.NewMemoryStore()}},
 		{name: "empty detector identity", options: eventdetection.Options[int, string]{Detectors: []eventdetection.Detector[int, string]{emptyID}, State: state.NewMemoryStore(), Parallelism: 1}},
 		{name: "duplicate detector identity", options: eventdetection.Options[int, string]{Detectors: []eventdetection.Detector[int, string]{validDetector, validDetector}, State: state.NewMemoryStore(), Parallelism: 1}},

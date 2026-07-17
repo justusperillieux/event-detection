@@ -29,6 +29,7 @@ func (window *Window[T]) Add(observation eventdetection.Observation[T]) {
 	window.mu.Lock()
 	defer window.mu.Unlock()
 
+	observation.Attributes = cloneAttributes(observation.Attributes)
 	window.items = append(window.items, observation)
 	sort.SliceStable(window.items, func(left, right int) bool {
 		if window.items[left].ObservedAt.Equal(window.items[right].ObservedAt) {
@@ -50,9 +51,28 @@ func (window *Window[T]) Snapshot(now time.Time) []eventdetection.Observation[T]
 		return !window.items[index].ObservedAt.Before(cutoff)
 	})
 	window.items = append([]eventdetection.Observation[T](nil), window.items[firstCurrent:]...)
-	return append([]eventdetection.Observation[T](nil), window.items...)
+	return cloneObservations(window.items)
 }
 
 func (window *Window[T]) Len(now time.Time) int {
 	return len(window.Snapshot(now))
+}
+
+func cloneObservations[T any](observations []eventdetection.Observation[T]) []eventdetection.Observation[T] {
+	cloned := append([]eventdetection.Observation[T](nil), observations...)
+	for index := range cloned {
+		cloned[index].Attributes = cloneAttributes(cloned[index].Attributes)
+	}
+	return cloned
+}
+
+func cloneAttributes(attributes map[string]string) map[string]string {
+	if len(attributes) == 0 {
+		return nil
+	}
+	cloned := make(map[string]string, len(attributes))
+	for key, value := range attributes {
+		cloned[key] = value
+	}
+	return cloned
 }

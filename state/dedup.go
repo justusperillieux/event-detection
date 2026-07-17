@@ -4,10 +4,14 @@ import (
 	"context"
 	"encoding/binary"
 	"errors"
+	"reflect"
 	"time"
 )
 
-const encodedExpiryBytes = 8
+const (
+	encodedExpiryBytes = 8
+	maxClaimAttempts   = 64
+)
 
 type Deduplicator struct {
 	store Store
@@ -19,11 +23,11 @@ func NewDeduplicator(store Store, ttl time.Duration) *Deduplicator {
 }
 
 func (deduplicator *Deduplicator) Claim(ctx context.Context, fingerprint string, now time.Time) (bool, error) {
-	if deduplicator == nil || deduplicator.store == nil || deduplicator.ttl <= 0 || fingerprint == "" || now.IsZero() {
+	if deduplicator == nil || isNilStore(deduplicator.store) || deduplicator.ttl <= 0 || fingerprint == "" || now.IsZero() {
 		return false, ErrInvalidDeduplicator
 	}
 	key := "dedup/" + fingerprint
-	for {
+	for range maxClaimAttempts {
 		if err := ctx.Err(); err != nil {
 			return false, err
 		}
@@ -48,6 +52,7 @@ func (deduplicator *Deduplicator) Claim(ctx context.Context, fingerprint string,
 			return false, err
 		}
 	}
+	return false, ErrConflict
 }
 
 func encodeExpiry(expiresAt time.Time) []byte {
@@ -61,4 +66,17 @@ func decodeExpiry(data []byte) (time.Time, error) {
 		return time.Time{}, ErrCorruptState
 	}
 	return time.Unix(0, int64(binary.BigEndian.Uint64(data))).UTC(), nil
+}
+
+func isNilStore(store Store) bool {
+	if store == nil {
+		return true
+	}
+	value := reflect.ValueOf(store)
+	switch value.Kind() {
+	case reflect.Chan, reflect.Func, reflect.Interface, reflect.Map, reflect.Pointer, reflect.Slice:
+		return value.IsNil()
+	default:
+		return false
+	}
 }

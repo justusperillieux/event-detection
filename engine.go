@@ -28,7 +28,7 @@ type Engine[I, O any] struct {
 }
 
 func NewEngine[I, O any](options Options[I, O]) (*Engine[I, O], error) {
-	if len(options.Detectors) == 0 || options.State == nil || options.Parallelism <= 0 {
+	if len(options.Detectors) == 0 || isNilInterface(options.State) || options.Parallelism <= 0 {
 		return nil, ErrInvalidEngine
 	}
 	identities := make(map[string]struct{}, len(options.Detectors))

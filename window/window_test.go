@@ -126,6 +126,30 @@ func TestWindowSupportsConcurrentAccess(t *testing.T) {
 	}
 }
 
+func TestWindowOwnsObservationAttributes(t *testing.T) {
+	observationWindow, err := window.New[int](time.Hour, 10)
+	if err != nil {
+		t.Fatal(err)
+	}
+	base := time.Unix(100, 0)
+	observation, err := eventdetection.NewObservation("observation-1", base, 1, map[string]string{"host": "node-1"})
+	if err != nil {
+		t.Fatal(err)
+	}
+	observationWindow.Add(observation)
+	observation.Attributes["host"] = "mutated-after-add"
+
+	first := observationWindow.Snapshot(base)
+	if got := first[0].Attributes["host"]; got != "node-1" {
+		t.Fatalf("first Snapshot() host = %q, want node-1", got)
+	}
+	first[0].Attributes["host"] = "mutated-after-snapshot"
+	second := observationWindow.Snapshot(base)
+	if got := second[0].Attributes["host"]; got != "node-1" {
+		t.Fatalf("second Snapshot() host = %q, want node-1", got)
+	}
+}
+
 func observationIDs[T any](observations []eventdetection.Observation[T]) []string {
 	ids := make([]string, len(observations))
 	for index, observation := range observations {

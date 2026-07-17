@@ -57,6 +57,7 @@ func TestDeduplicatorReclaimsAtExactSubsecondExpiry(t *testing.T) {
 }
 
 func TestDeduplicatorRejectsInvalidConfigurationAndFingerprint(t *testing.T) {
+	var typedNilStore *state.MemoryStore
 	tests := []struct {
 		name         string
 		deduplicator *state.Deduplicator
@@ -64,6 +65,7 @@ func TestDeduplicatorRejectsInvalidConfigurationAndFingerprint(t *testing.T) {
 		now          time.Time
 	}{
 		{name: "nil store", deduplicator: state.NewDeduplicator(nil, time.Hour), fingerprint: "event", now: time.Now()},
+		{name: "typed nil store", deduplicator: state.NewDeduplicator(typedNilStore, time.Hour), fingerprint: "event", now: time.Now()},
 		{name: "zero ttl", deduplicator: state.NewDeduplicator(state.NewMemoryStore(), 0), fingerprint: "event", now: time.Now()},
 		{name: "empty fingerprint", deduplicator: state.NewDeduplicator(state.NewMemoryStore(), time.Hour), now: time.Now()},
 		{name: "zero time", deduplicator: state.NewDeduplicator(state.NewMemoryStore(), time.Hour), fingerprint: "event"},
@@ -76,6 +78,21 @@ func TestDeduplicatorRejectsInvalidConfigurationAndFingerprint(t *testing.T) {
 				t.Fatalf("Claim() = (%t, %v), want (false, %v)", claimed, err, state.ErrInvalidDeduplicator)
 			}
 		})
+	}
+}
+
+func TestDeduplicatorBoundsPersistentConflicts(t *testing.T) {
+	store := &persistentConflictStore{}
+	deduplicator := state.NewDeduplicator(store, time.Hour)
+	ctx, cancel := context.WithTimeout(context.Background(), time.Second)
+	defer cancel()
+
+	claimed, err := deduplicator.Claim(ctx, "event", time.Now())
+	if claimed || !errors.Is(err, state.ErrConflict) {
+		t.Fatalf("Claim() = (%t, %v), want (false, %v)", claimed, err, state.ErrConflict)
+	}
+	if store.attempts.Load() > 128 {
+		t.Fatalf("CompareAndSwap() attempts = %d, want bounded retries", store.attempts.Load())
 	}
 }
 
@@ -147,4 +164,17 @@ func TestMemoryStoreHonorsCancellationWithoutMutation(t *testing.T) {
 	if _, err := store.Load(context.Background(), "event"); !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("Load() after canceled write error = %v, want %v", err, state.ErrNotFound)
 	}
+}
+
+type persistentConflictStore struct {
+	attempts atomic.Int32
+}
+
+func (*persistentConflictStore) Load(context.Context, string) (state.Snapshot, error) {
+	return state.Snapshot{}, state.ErrNotFound
+}
+
+func (store *persistentConflictStore) CompareAndSwap(context.Context, string, uint64, []byte) (state.Snapshot, error) {
+	store.attempts.Add(1)
+	return state.Snapshot{}, state.ErrConflict
 }
