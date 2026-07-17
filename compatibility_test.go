@@ -41,3 +41,38 @@ func TestModuleCompatibilityContract(t *testing.T) {
 		}
 	}
 }
+
+func TestGitHubActionsCompatibilityContract(t *testing.T) {
+	contents, err := os.ReadFile(".github/workflows/ci.yml")
+	if err != nil {
+		t.Fatal(err)
+	}
+	workflow := string(contents)
+	required := []string{
+		"actions/checkout@v6",
+		"actions/setup-go@v6",
+		"'1.22.x'",
+		"'1.23.x'",
+		"'1.24.x'",
+		"'1.25.x'",
+		"'1.26.x'",
+		"secrets.GO_MODULES_TOKEN",
+		"GOPRIVATE: github.com/justusschock/*",
+		"GONOSUMDB: github.com/justusschock/*",
+		"go mod download",
+		"go mod verify",
+		"go vet ./...",
+		"go test -race ./... -count=1",
+		"go test ./... -run '^Example' -count=1",
+	}
+	for _, snippet := range required {
+		if !strings.Contains(workflow, snippet) {
+			t.Errorf("CI workflow does not contain %q", snippet)
+		}
+	}
+	for _, forbidden := range []string{"set -x", "printenv", "echo $GO_MODULES_TOKEN", "echo ${GO_MODULES_TOKEN}"} {
+		if strings.Contains(workflow, forbidden) {
+			t.Errorf("CI workflow could expose the module token via %q", forbidden)
+		}
+	}
+}
