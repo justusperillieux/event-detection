@@ -2,6 +2,7 @@ package state
 
 import (
 	"context"
+	"math"
 	"sync"
 	"time"
 )
@@ -42,6 +43,9 @@ func (store *MemoryStore) CompareAndSwap(ctx context.Context, key string, versio
 	}
 	current, found := store.values[key]
 	if (!found && version != 0) || (found && current.Version != version) {
+		return Snapshot{}, ErrConflict
+	}
+	if version == math.MaxUint64 {
 		return Snapshot{}, ErrConflict
 	}
 	if store.values == nil {
