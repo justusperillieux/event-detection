@@ -219,6 +219,8 @@ pre-commit run --all-files
 
 Local implementation plans below `docs/` and local reports below `.superpowers/` are intentionally excluded from Git.
 
+GitHub Actions runs module verification, vet, examples, unit and integration tests, and race tests on Go 1.22.x through 1.26.x. Private dependencies are resolved with the repository's `GO_MODULES_TOKEN` Actions secret.
+
 ## License
 
 Apache License 2.0. See [LICENSE](LICENSE).
