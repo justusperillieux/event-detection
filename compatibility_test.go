@@ -76,3 +76,19 @@ func TestGitHubActionsCompatibilityContract(t *testing.T) {
 		}
 	}
 }
+
+func TestRepositoryArtifactIgnoreContract(t *testing.T) {
+	contents, err := os.ReadFile(".gitignore")
+	if err != nil {
+		t.Fatal(err)
+	}
+	patterns := make(map[string]bool)
+	for _, line := range strings.Split(string(contents), "\n") {
+		patterns[strings.TrimSpace(line)] = true
+	}
+	for _, required := range []string{"docs/**/*.md", ".superpowers/"} {
+		if !patterns[required] {
+			t.Errorf(".gitignore does not contain %q", required)
+		}
+	}
+}
