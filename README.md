@@ -144,7 +144,7 @@ An implementation must return `state.ErrNotFound` for a missing key and perform 
 
 `state.Deduplicator` uses the store—not a cache—to claim a fingerprint for a positive TTL. Expiries use one canonical 12-byte representation: signed 64-bit Unix seconds followed by unsigned 32-bit nanoseconds. This preserves nanosecond precision before 1678 and after 2262 instead of relying on `time.Time.UnixNano`'s limited range. An entry is reclaimable exactly at expiry, and concurrent callers get at most one winner.
 
-The claim time and computed expiry must round-trip through `time.Unix`; a positive TTL that exceeds `time.Time`'s representable range returns `state.ErrInvalidDeduplicator` without writing. Malformed lengths, non-canonical nanoseconds, and non-round-tripping persisted timestamps return `state.ErrCorruptState`. Persistent compare-and-swap contention is bounded before returning `state.ErrConflict`.
+The supported Unix-second range is `math.MinInt64` through `math.MaxInt64 - (-(time.Time{}).Unix())`, the largest upper bound that can be shifted to `time.Time`'s internal epoch without overflow. A claim time or positive TTL that exceeds this range returns `state.ErrInvalidDeduplicator` without writing. Malformed lengths, non-canonical nanoseconds, and persisted timestamps outside this range return `state.ErrCorruptState` without overwriting the record. Persistent compare-and-swap contention is bounded before returning `state.ErrConflict`.
 
 ## Detector engine
 

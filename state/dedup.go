@@ -82,7 +82,7 @@ func decodeExpiry(data []byte) (time.Time, error) {
 	}
 	seconds := int64(binary.BigEndian.Uint64(data[:8]))
 	nanoseconds := binary.BigEndian.Uint32(data[8:])
-	if nanoseconds >= uint32(nanosPerSecond) {
+	if !isRepresentableUnixSecond(seconds) || nanoseconds >= uint32(nanosPerSecond) {
 		return time.Time{}, ErrCorruptState
 	}
 	expiresAt := time.Unix(seconds, int64(nanoseconds)).UTC()
@@ -108,6 +108,9 @@ func addTTL(now time.Time, ttl time.Duration) (time.Time, error) {
 		return time.Time{}, ErrInvalidDeduplicator
 	}
 	resultSeconds := seconds + deltaSeconds
+	if !isRepresentableUnixSecond(resultSeconds) {
+		return time.Time{}, ErrInvalidDeduplicator
+	}
 	expiresAt := time.Unix(resultSeconds, resultNanoseconds).UTC()
 	encodedSeconds, encodedNanoseconds, ok := canonicalTimeParts(expiresAt)
 	if !ok || encodedSeconds != resultSeconds || encodedNanoseconds != uint32(resultNanoseconds) || !expiresAt.After(now) {
@@ -118,12 +121,21 @@ func addTTL(now time.Time, ttl time.Duration) (time.Time, error) {
 
 func canonicalTimeParts(value time.Time) (int64, uint32, bool) {
 	seconds := value.Unix()
+	if !isRepresentableUnixSecond(seconds) {
+		return 0, 0, false
+	}
 	nanoseconds := uint32(value.Nanosecond())
 	roundTrip := time.Unix(seconds, int64(nanoseconds))
 	if !roundTrip.Equal(value) {
 		return 0, 0, false
 	}
 	return seconds, nanoseconds, true
+}
+
+func isRepresentableUnixSecond(seconds int64) bool {
+	unixToInternalSeconds := -(time.Time{}).Unix()
+	maxUnixSeconds := int64(math.MaxInt64) - unixToInternalSeconds
+	return seconds <= maxUnixSeconds
 }
 
 func isNilStore(store Store) bool {

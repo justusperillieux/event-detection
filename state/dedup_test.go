@@ -1,10 +1,12 @@
 package state_test
 
 import (
+	"bytes"
 	"context"
 	"encoding/binary"
 	"errors"
 	"math"
+	"strconv"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -117,7 +119,7 @@ func TestDeduplicatorSupportsMaximumTTL(t *testing.T) {
 }
 
 func TestDeduplicatorRejectsUnrepresentableExpiry(t *testing.T) {
-	const unixToInternalSeconds = int64((1969*365 + 1969/4 - 1969/100 + 1969/400) * 24 * 60 * 60)
+	unixToInternalSeconds := -(time.Time{}).Unix()
 	seconds := int64(math.MaxInt64) - unixToInternalSeconds
 	now := time.Unix(seconds, 0).UTC()
 	if now.Unix() != seconds {
@@ -132,6 +134,30 @@ func TestDeduplicatorRejectsUnrepresentableExpiry(t *testing.T) {
 	}
 	if _, err := store.Load(context.Background(), "dedup/event"); !errors.Is(err, state.ErrNotFound) {
 		t.Fatalf("Load() after rejected expiry error = %v, want %v", err, state.ErrNotFound)
+	}
+}
+
+func TestDeduplicatorAcceptsUnixSecondBounds(t *testing.T) {
+	unixToInternalSeconds := -(time.Time{}).Unix()
+	maxUnixSeconds := int64(math.MaxInt64) - unixToInternalSeconds
+	for _, test := range []struct {
+		name string
+		now  time.Time
+	}{
+		{name: "minimum", now: time.Unix(math.MinInt64, 123_456_788).UTC()},
+		{name: "maximum", now: time.Unix(maxUnixSeconds, 123_456_788).UTC()},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			deduplicator := state.NewDeduplicator(state.NewMemoryStore(), time.Nanosecond)
+			claimed, err := deduplicator.Claim(context.Background(), "event", test.now)
+			if err != nil || !claimed {
+				t.Fatalf("first Claim() = (%t, %v), want (true, nil)", claimed, err)
+			}
+			claimed, err = deduplicator.Claim(context.Background(), "event", test.now)
+			if err != nil || claimed {
+				t.Fatalf("second Claim() = (%t, %v), want (false, nil)", claimed, err)
+			}
+		})
 	}
 }
 
@@ -201,6 +227,37 @@ func TestDeduplicatorRejectsNonCanonicalNanoseconds(t *testing.T) {
 	claimed, err := deduplicator.Claim(context.Background(), "event", time.Now())
 	if claimed || !errors.Is(err, state.ErrCorruptState) {
 		t.Fatalf("Claim() = (%t, %v), want (false, %v)", claimed, err, state.ErrCorruptState)
+	}
+}
+
+func TestDeduplicatorRejectsUnrepresentablePersistedSecondsWithoutOverwrite(t *testing.T) {
+	unixToInternalSeconds := -(time.Time{}).Unix()
+	maxUnixSeconds := int64(math.MaxInt64) - unixToInternalSeconds
+	for _, seconds := range []int64{maxUnixSeconds + 1, math.MaxInt64} {
+		t.Run(strconv.FormatInt(seconds, 10), func(t *testing.T) {
+			store := state.NewMemoryStore()
+			data := make([]byte, 12)
+			binary.BigEndian.PutUint64(data[:8], uint64(seconds))
+			if _, err := store.CompareAndSwap(context.Background(), "dedup/event", 0, data); err != nil {
+				t.Fatal(err)
+			}
+			deduplicator := state.NewDeduplicator(store, time.Hour)
+
+			claimed, err := deduplicator.Claim(context.Background(), "event", time.Unix(100, 0))
+			if claimed || !errors.Is(err, state.ErrCorruptState) {
+				t.Fatalf("Claim() = (%t, %v), want (false, %v)", claimed, err, state.ErrCorruptState)
+			}
+			snapshot, err := store.Load(context.Background(), "dedup/event")
+			if err != nil {
+				t.Fatal(err)
+			}
+			if snapshot.Version != 1 {
+				t.Fatalf("persisted Version = %d, want unchanged version 1", snapshot.Version)
+			}
+			if !bytes.Equal(snapshot.Data, data) {
+				t.Fatalf("persisted Data = %x, want unchanged %x", snapshot.Data, data)
+			}
+		})
 	}
 }
 
