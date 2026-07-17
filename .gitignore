@@ -33,3 +33,4 @@ go.work.sum
 
 # Local implementation plans are intentionally never committed.
 docs/**/*.md
+.superpowers/
