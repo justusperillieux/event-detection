@@ -2,7 +2,9 @@ package state_test
 
 import (
 	"context"
+	"encoding/binary"
 	"errors"
+	"math"
 	"sync"
 	"sync/atomic"
 	"testing"
@@ -56,6 +58,83 @@ func TestDeduplicatorReclaimsAtExactSubsecondExpiry(t *testing.T) {
 	}
 }
 
+func TestDeduplicatorSupportsTimesOutsideUnixNanoRange(t *testing.T) {
+	for _, now := range []time.Time{
+		time.Date(1500, time.January, 2, 3, 4, 5, 678_901_234, time.FixedZone("west", -7*60*60)),
+		time.Date(2500, time.January, 2, 3, 4, 5, 678_901_234, time.FixedZone("east", 2*60*60)),
+	} {
+		t.Run(now.UTC().Format(time.RFC3339Nano), func(t *testing.T) {
+			deduplicator := state.NewDeduplicator(state.NewMemoryStore(), time.Hour)
+
+			claimed, err := deduplicator.Claim(context.Background(), "event", now)
+			if err != nil || !claimed {
+				t.Fatalf("first Claim() = (%t, %v), want (true, nil)", claimed, err)
+			}
+			claimed, err = deduplicator.Claim(context.Background(), "event", now)
+			if err != nil || claimed {
+				t.Fatalf("second Claim() = (%t, %v), want (false, nil)", claimed, err)
+			}
+		})
+	}
+}
+
+func TestDeduplicatorSupportsExpiryAcrossUnixNanoBoundary(t *testing.T) {
+	seconds, nanoseconds := int64(math.MaxInt64/1_000_000_000), int64(math.MaxInt64%1_000_000_000)
+	now := time.Unix(seconds, nanoseconds).UTC()
+	deduplicator := state.NewDeduplicator(state.NewMemoryStore(), time.Nanosecond)
+
+	claimed, err := deduplicator.Claim(context.Background(), "event", now)
+	if err != nil || !claimed {
+		t.Fatalf("first Claim() = (%t, %v), want (true, nil)", claimed, err)
+	}
+	claimed, err = deduplicator.Claim(context.Background(), "event", now)
+	if err != nil || claimed {
+		t.Fatalf("Claim() before expiry = (%t, %v), want (false, nil)", claimed, err)
+	}
+	claimed, err = deduplicator.Claim(context.Background(), "event", now.Add(time.Nanosecond))
+	if err != nil || !claimed {
+		t.Fatalf("Claim() at expiry = (%t, %v), want (true, nil)", claimed, err)
+	}
+}
+
+func TestDeduplicatorSupportsMaximumTTL(t *testing.T) {
+	now := time.Date(2026, time.July, 17, 12, 0, 0, 987_654_321, time.UTC)
+	ttl := time.Duration(math.MaxInt64)
+	deduplicator := state.NewDeduplicator(state.NewMemoryStore(), ttl)
+
+	claimed, err := deduplicator.Claim(context.Background(), "event", now)
+	if err != nil || !claimed {
+		t.Fatalf("first Claim() = (%t, %v), want (true, nil)", claimed, err)
+	}
+	claimed, err = deduplicator.Claim(context.Background(), "event", now)
+	if err != nil || claimed {
+		t.Fatalf("second Claim() = (%t, %v), want (false, nil)", claimed, err)
+	}
+	claimed, err = deduplicator.Claim(context.Background(), "event", now.Add(ttl))
+	if err != nil || !claimed {
+		t.Fatalf("Claim() at maximum-TTL expiry = (%t, %v), want (true, nil)", claimed, err)
+	}
+}
+
+func TestDeduplicatorRejectsUnrepresentableExpiry(t *testing.T) {
+	const unixToInternalSeconds = int64((1969*365 + 1969/4 - 1969/100 + 1969/400) * 24 * 60 * 60)
+	seconds := int64(math.MaxInt64) - unixToInternalSeconds
+	now := time.Unix(seconds, 0).UTC()
+	if now.Unix() != seconds {
+		t.Fatalf("test time did not round trip: got %d, want %d", now.Unix(), seconds)
+	}
+	store := state.NewMemoryStore()
+	deduplicator := state.NewDeduplicator(store, time.Second)
+
+	claimed, err := deduplicator.Claim(context.Background(), "event", now)
+	if claimed || !errors.Is(err, state.ErrInvalidDeduplicator) {
+		t.Fatalf("Claim() = (%t, %v), want (false, %v)", claimed, err, state.ErrInvalidDeduplicator)
+	}
+	if _, err := store.Load(context.Background(), "dedup/event"); !errors.Is(err, state.ErrNotFound) {
+		t.Fatalf("Load() after rejected expiry error = %v, want %v", err, state.ErrNotFound)
+	}
+}
+
 func TestDeduplicatorRejectsInvalidConfigurationAndFingerprint(t *testing.T) {
 	var typedNilStore *state.MemoryStore
 	tests := []struct {
@@ -99,6 +178,22 @@ func TestDeduplicatorBoundsPersistentConflicts(t *testing.T) {
 func TestDeduplicatorRejectsCorruptState(t *testing.T) {
 	store := state.NewMemoryStore()
 	if _, err := store.CompareAndSwap(context.Background(), "dedup/event", 0, []byte("broken")); err != nil {
+		t.Fatal(err)
+	}
+	deduplicator := state.NewDeduplicator(store, time.Hour)
+
+	claimed, err := deduplicator.Claim(context.Background(), "event", time.Now())
+	if claimed || !errors.Is(err, state.ErrCorruptState) {
+		t.Fatalf("Claim() = (%t, %v), want (false, %v)", claimed, err, state.ErrCorruptState)
+	}
+}
+
+func TestDeduplicatorRejectsNonCanonicalNanoseconds(t *testing.T) {
+	store := state.NewMemoryStore()
+	data := make([]byte, 12)
+	binary.BigEndian.PutUint64(data[:8], uint64(time.Now().Unix()))
+	binary.BigEndian.PutUint32(data[8:], 1_000_000_000)
+	if _, err := store.CompareAndSwap(context.Background(), "dedup/event", 0, data); err != nil {
 		t.Fatal(err)
 	}
 	deduplicator := state.NewDeduplicator(store, time.Hour)
