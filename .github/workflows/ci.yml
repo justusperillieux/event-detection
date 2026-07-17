@@ -37,15 +37,15 @@ jobs:
           go-version: ${{ matrix.go-version }}
           cache-dependency-path: go.sum
 
-      - name: Configure private module access
+      - name: Download private modules
         env:
           GO_MODULES_TOKEN: ${{ secrets.GO_MODULES_TOKEN }}
+          GIT_CONFIG_COUNT: 1
+          GIT_CONFIG_KEY_0: url.https://x-access-token:${{ secrets.GO_MODULES_TOKEN }}@github.com/.insteadOf
+          GIT_CONFIG_VALUE_0: https://github.com/
         run: |
           test -n "${GO_MODULES_TOKEN}"
-          git config --global url."https://x-access-token:${GO_MODULES_TOKEN}@github.com/".insteadOf "https://github.com/"
-
-      - name: Download modules
-        run: go mod download
+          go mod download
 
       - name: Verify module files
         run: |
