@@ -45,6 +45,29 @@ func TestSequenceCanRestartFromARecentPartialMatch(t *testing.T) {
 	}
 }
 
+func TestSequenceRetainsOverlappingRepeatedPrefixes(t *testing.T) {
+	base := time.Unix(100, 0)
+	sequence, err := rule.NewSequence([]rule.Step[int]{
+		{Name: "first-a", Predicate: func(observation eventdetection.Observation[int]) bool { return observation.Value == 1 }},
+		{Name: "second-a", Predicate: func(observation eventdetection.Observation[int]) bool { return observation.Value == 1 }},
+		{Name: "b", Predicate: func(observation eventdetection.Observation[int]) bool { return observation.Value == 2 }},
+	}, 2*time.Second)
+	if err != nil {
+		t.Fatal(err)
+	}
+	observations := []eventdetection.Observation[int]{
+		observation(t, "first-a", base, 1),
+		observation(t, "second-a", base.Add(time.Second), 1),
+		observation(t, "third-a", base.Add(2*time.Second), 1),
+		observation(t, "b", base.Add(3*time.Second), 2),
+	}
+
+	match := sequence.Match(observations)
+	if !match.Matched || len(match.ObservationIDs) != 3 || match.ObservationIDs[0] != "second-a" || match.ObservationIDs[1] != "third-a" || match.ObservationIDs[2] != "b" {
+		t.Fatalf("Match() = %#v, want matched [second-a third-a b]", match)
+	}
+}
+
 func TestSequenceIgnoresUnrelatedObservations(t *testing.T) {
 	base := time.Unix(100, 0)
 	sequence := temperatureSequence(t, 5*time.Second)

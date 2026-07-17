@@ -47,33 +47,47 @@ func (sequence Sequence[T]) Match(observations []eventdetection.Observation[T]) 
 		return Match{}
 	}
 
-	matchedIDs := make([]string, 0, len(sequence.steps))
-	nextStep := 0
-	var previous time.Time
+	type partialMatch struct {
+		observationIDs []string
+		previous       time.Time
+	}
+	partials := make([]partialMatch, len(sequence.steps))
+	active := make([]bool, len(sequence.steps))
 	for _, observation := range observations {
-		if nextStep > 0 && (observation.ObservedAt.Before(previous) || observation.ObservedAt.Sub(previous) > sequence.maxGap) {
-			matchedIDs = matchedIDs[:0]
-			nextStep = 0
-		}
-
-		if sequence.steps[nextStep].Predicate(observation) {
-			matchedIDs = append(matchedIDs, observation.ID)
-			previous = observation.ObservedAt
-			nextStep++
-			if nextStep == len(sequence.steps) {
-				return Match{Matched: true, ObservationIDs: matchedIDs}
-			}
-			continue
-		}
-
-		if nextStep > 0 && sequence.steps[0].Predicate(observation) {
-			matchedIDs = append(matchedIDs[:0], observation.ID)
-			previous = observation.ObservedAt
-			nextStep = 1
-			if nextStep == len(sequence.steps) {
-				return Match{Matched: true, ObservationIDs: matchedIDs}
+		nextPartials := make([]partialMatch, len(sequence.steps))
+		nextActive := make([]bool, len(sequence.steps))
+		keepLatest := func(progress int, candidate partialMatch) {
+			if !nextActive[progress] || !candidate.previous.Before(nextPartials[progress].previous) {
+				nextPartials[progress] = candidate
+				nextActive[progress] = true
 			}
 		}
+
+		for progress := 1; progress < len(sequence.steps); progress++ {
+			if !active[progress] {
+				continue
+			}
+			partial := partials[progress]
+			if observation.ObservedAt.Before(partial.previous) || observation.ObservedAt.Sub(partial.previous) > sequence.maxGap {
+				continue
+			}
+			keepLatest(progress, partial)
+			if sequence.steps[progress].Predicate(observation) {
+				observationIDs := append(append([]string(nil), partial.observationIDs...), observation.ID)
+				if progress+1 == len(sequence.steps) {
+					return Match{Matched: true, ObservationIDs: observationIDs}
+				}
+				keepLatest(progress+1, partialMatch{observationIDs: observationIDs, previous: observation.ObservedAt})
+			}
+		}
+
+		if sequence.steps[0].Predicate(observation) {
+			if len(sequence.steps) == 1 {
+				return Match{Matched: true, ObservationIDs: []string{observation.ID}}
+			}
+			keepLatest(1, partialMatch{observationIDs: []string{observation.ID}, previous: observation.ObservedAt})
+		}
+		partials, active = nextPartials, nextActive
 	}
 	return Match{}
 }
