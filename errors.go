@@ -1,9 +1,15 @@
 package eventdetection
 
-import "errors"
+import (
+	"errors"
+
+	"github.com/justusschock/go-event-detection/state"
+)
 
 var (
 	ErrInvalidObservation = errors.New("event detection: invalid observation")
 	ErrInvalidEvent       = errors.New("event detection: invalid event")
-	ErrConflict           = errors.New("event detection: state version conflict")
+	ErrInvalidEngine      = errors.New("event detection: invalid engine configuration")
+	ErrInvalidDetector    = errors.New("event detection: invalid detector")
+	ErrConflict           = state.ErrConflict
 )
