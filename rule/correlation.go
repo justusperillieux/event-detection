@@ -4,7 +4,7 @@ import (
 	"errors"
 	"time"
 
-	eventdetection "github.com/justusschock/go-event-detection"
+	eventdetection "github.com/justusperillieux/event-detection"
 )
 
 var (

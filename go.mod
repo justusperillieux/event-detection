@@ -1,8 +1,8 @@
-module github.com/justusschock/go-event-detection
+module github.com/justusperillieux/event-detection
 
-go 1.22
+go 1.25
 
 require (
-	github.com/justusschock/go-concurrency v0.2.0
-	github.com/justusschock/go-messaging v0.2.0
+	github.com/justusperillieux/concurrency v0.2.0
+	github.com/justusperillieux/messaging v0.2.0
 )

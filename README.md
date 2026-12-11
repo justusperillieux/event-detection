@@ -11,13 +11,13 @@ Configure private-module access using your normal GitHub credential flow, then i
 ```bash
 go env -w GOPRIVATE='github.com/justusschock/*'
 go env -w GONOSUMDB='github.com/justusschock/*'
-go get github.com/justusschock/go-event-detection@v0.2.0
+go get github.com/justusperillieux/event-detection@v0.2.0
 ```
 
 The only non-standard-library dependencies are:
 
-- [`github.com/justusschock/go-concurrency`](https://github.com/justusschock/go-concurrency) `v0.2.0` for bounded detector evaluation;
-- [`github.com/justusschock/go-messaging`](https://github.com/justusschock/go-messaging) `v0.2.0` for the publication port and envelopes.
+- [`github.com/justusperillieux/concurrency`](https://github.com/justusperillieux/concurrency) `v0.2.0` for bounded detector evaluation;
+- [`github.com/justusperillieux/messaging`](https://github.com/justusperillieux/messaging) `v0.2.0` for the publication port and envelopes.
 
 ## End-to-end example
 

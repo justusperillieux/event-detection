@@ -1,6 +1,6 @@
 package rule
 
-import eventdetection "github.com/justusschock/go-event-detection"
+import eventdetection "github.com/justusperillieux/event-detection"
 
 type Predicate[T any] func(eventdetection.Observation[T]) bool
 

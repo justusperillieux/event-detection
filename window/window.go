@@ -6,7 +6,7 @@ import (
 	"sync"
 	"time"
 
-	eventdetection "github.com/justusschock/go-event-detection"
+	eventdetection "github.com/justusperillieux/event-detection"
 )
 
 var errInvalidBounds = errors.New("window: horizon and limit must be positive")

@@ -5,8 +5,8 @@ import (
 	"testing"
 	"time"
 
-	eventdetection "github.com/justusschock/go-event-detection"
-	"github.com/justusschock/go-event-detection/window"
+	eventdetection "github.com/justusperillieux/event-detection"
+	"github.com/justusperillieux/event-detection/window"
 )
 
 func TestWindowEvictsByAgeAndCount(t *testing.T) {

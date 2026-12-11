@@ -7,10 +7,10 @@ import (
 	"testing"
 	"time"
 
-	eventdetection "github.com/justusschock/go-event-detection"
-	"github.com/justusschock/go-event-detection/rule"
-	"github.com/justusschock/go-event-detection/state"
-	"github.com/justusschock/go-event-detection/window"
+	eventdetection "github.com/justusperillieux/event-detection"
+	"github.com/justusperillieux/event-detection/rule"
+	"github.com/justusperillieux/event-detection/state"
+	"github.com/justusperillieux/event-detection/window"
 )
 
 func TestPublicPipelineIntegration(t *testing.T) {
@@ -95,9 +95,9 @@ func TestInternalModuleDependencyBoundary(t *testing.T) {
 		t.Fatalf("go list -m all: %v\n%s", err, output)
 	}
 	allowed := map[string]bool{
-		"github.com/justusschock/go-event-detection": true,
-		"github.com/justusschock/go-concurrency":     true,
-		"github.com/justusschock/go-messaging":       true,
+		"github.com/justusperillieux/event-detection": true,
+		"github.com/justusperillieux/concurrency":     true,
+		"github.com/justusperillieux/messaging":       true,
 	}
 	for _, line := range strings.Split(string(output), "\n") {
 		fields := strings.Fields(line)

@@ -3,7 +3,7 @@ package eventdetection
 import (
 	"context"
 
-	"github.com/justusschock/go-event-detection/state"
+	"github.com/justusperillieux/event-detection/state"
 )
 
 type Decision[T any] struct {

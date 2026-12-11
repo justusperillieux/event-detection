@@ -6,9 +6,9 @@ import (
 	"strings"
 	"time"
 
-	eventdetection "github.com/justusschock/go-event-detection"
-	"github.com/justusschock/go-event-detection/rule"
-	"github.com/justusschock/go-event-detection/state"
+	eventdetection "github.com/justusperillieux/event-detection"
+	"github.com/justusperillieux/event-detection/rule"
+	"github.com/justusperillieux/event-detection/state"
 )
 
 func ExampleEngine() {

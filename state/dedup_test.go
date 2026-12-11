@@ -12,7 +12,7 @@ import (
 	"testing"
 	"time"
 
-	"github.com/justusschock/go-event-detection/state"
+	"github.com/justusperillieux/event-detection/state"
 )
 
 func TestDeduplicatorAllowsExactlyOneConcurrentClaim(t *testing.T) {

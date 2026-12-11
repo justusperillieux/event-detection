@@ -5,7 +5,7 @@ import (
 	"testing"
 	"time"
 
-	eventdetection "github.com/justusschock/go-event-detection"
+	eventdetection "github.com/justusperillieux/event-detection"
 )
 
 func TestNewObservationCopiesAttributesAndNormalizesTime(t *testing.T) {

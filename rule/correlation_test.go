@@ -4,8 +4,8 @@ import (
 	"testing"
 	"time"
 
-	eventdetection "github.com/justusschock/go-event-detection"
-	"github.com/justusschock/go-event-detection/rule"
+	eventdetection "github.com/justusperillieux/event-detection"
+	"github.com/justusperillieux/event-detection/rule"
 )
 
 func TestSequenceRequiresOrderAndMaximumGap(t *testing.T) {

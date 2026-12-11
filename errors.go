@@ -3,7 +3,7 @@ package eventdetection
 import (
 	"errors"
 
-	"github.com/justusschock/go-event-detection/state"
+	"github.com/justusperillieux/event-detection/state"
 )
 
 var (

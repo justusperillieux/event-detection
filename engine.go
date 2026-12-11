@@ -7,8 +7,8 @@ import (
 	"strconv"
 	"time"
 
-	"github.com/justusschock/go-concurrency"
-	"github.com/justusschock/go-event-detection/state"
+	"github.com/justusperillieux/concurrency"
+	"github.com/justusperillieux/event-detection/state"
 )
 
 type Options[I, O any] struct {

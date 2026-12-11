@@ -5,7 +5,7 @@ import (
 	"strings"
 	"unicode"
 
-	"github.com/justusschock/go-messaging"
+	"github.com/justusperillieux/messaging"
 )
 
 type EventPublisher[T any] struct {

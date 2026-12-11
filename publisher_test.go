@@ -6,8 +6,8 @@ import (
 	"testing"
 	"time"
 
-	eventdetection "github.com/justusschock/go-event-detection"
-	"github.com/justusschock/go-messaging"
+	eventdetection "github.com/justusperillieux/event-detection"
+	"github.com/justusperillieux/messaging"
 )
 
 func TestEventPublisherUsesConfiguredSubjectAndPreservesOrder(t *testing.T) {
