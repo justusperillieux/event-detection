@@ -29,7 +29,7 @@ database or broker.
 ## Installation
 
 ```sh
-go get github.com/justusperillieux/event-detection@v0.1.0
+go get github.com/justusperillieux/event-detection@v0.1.1
 ```
 
 Requires Go 1.25 or newer. The only dependencies outside the standard
