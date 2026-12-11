@@ -108,7 +108,10 @@ func TestInternalModuleDependencyBoundary(t *testing.T) {
 		if strings.Contains(strings.ToLower(module), "grid") {
 			t.Fatalf("Grid-specific module dependency %q", module)
 		}
-		if strings.HasPrefix(module, "github.com/justusschock/") && !allowed[module] {
+		if strings.HasPrefix(module, "github.com/justusschock/") {
+			t.Fatalf("dependency on former private module %q", module)
+		}
+		if strings.HasPrefix(module, "github.com/justusperillieux/") && !allowed[module] {
 			t.Fatalf("unapproved internal module dependency %q", module)
 		}
 	}
