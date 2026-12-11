@@ -133,7 +133,7 @@ func TestREADMEInstallationContract(t *testing.T) {
 	}
 	readme := string(contents)
 	for _, required := range []string{
-		"go get github.com/justusperillieux/event-detection@v0.1.0",
+		"go get github.com/justusperillieux/event-detection@v0.1.1",
 		"Go 1.25 or newer",
 	} {
 		if !strings.Contains(readme, required) {

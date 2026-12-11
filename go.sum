@@ -1,4 +1,4 @@
-github.com/justusperillieux/concurrency v0.2.0 h1:0fZSEVwnP7XID4oNnDcHiqoqKdezDo4ApmXcpxwdIWQ=
-github.com/justusperillieux/concurrency v0.2.0/go.mod h1:9UGi/nRDjJzMplzyngmwSyUT+EcyyAigd4sonpGB3RY=
-github.com/justusperillieux/messaging v0.2.0 h1:To4qhMMneFlW9uEm31BGSd58V7gISvqIve6wsqnmluA=
-github.com/justusperillieux/messaging v0.2.0/go.mod h1:9c93vnaWhELJv46r9Eck/Pj7O48Ydc+Qi73Np0yM6BM=
+github.com/justusperillieux/concurrency v0.4.0 h1:sYneLHVDAuErNknlkvpA4n2klDaglk1MXXs+vu1a4SU=
+github.com/justusperillieux/concurrency v0.4.0/go.mod h1:9UGi/nRDjJzMplzyngmwSyUT+EcyyAigd4sonpGB3RY=
+github.com/justusperillieux/messaging v0.2.1 h1:oCgbUmDffpWQvpQUJTG9Vc1xM1RcHt4kP44L+qUXq+4=
+github.com/justusperillieux/messaging v0.2.1/go.mod h1:rENO/OtqS4c3mQodtsBSLv5Mr8V+1mOecrOxaYYMDho=
