@@ -1,27 +1,50 @@
-# go-event-detection
+# event-detection
 
-`go-event-detection` is a typed, transport-neutral toolkit for turning observations into events. It provides deterministic count-and-time windows, composable predicates, ordered correlation, versioned detector checkpoints, atomic deduplication, bounded parallel evaluation, and publication through `go-messaging`.
+`event-detection` is a typed, transport-neutral Go toolkit for turning
+observations into events. It provides bounded count-and-time windows,
+composable predicates, ordered sequence correlation, versioned detector
+checkpoints, store-backed deduplication, bounded parallel evaluation, and
+publication through the
+[`messaging`](https://github.com/justusperillieux/messaging) ports. It is for
+authors of monitoring, alerting and stream-processing code who want
+detection logic that is deterministic, testable and independent of any one
+database or broker.
 
-The module is private, independent of Grid, and requires Go 1.22 or newer.
+## Features
+
+- `Observation[T]` and `Event[T]` with validated identities and times,
+  UTC normalisation and copied attribute maps.
+- `window.Window[T]`: a synchronized window bounded by a time horizon and
+  an item count, ordered by `(ObservedAt, ID)`.
+- `rule.Predicate[T]` with `All` and `Any`, and `rule.Sequence[T]` for
+  ordered, gap-bounded correlation of named steps.
+- `Engine[I, O]`: evaluates detectors with bounded parallelism and commits
+  their checkpoints through compare-and-swap, in a deterministic order.
+- `state.Store`, a two-operation compare-and-swap port, with
+  `state.MemoryStore` as the reference implementation and
+  `state.Deduplicator` for TTL-bounded, at-most-one-winner claims.
+- `EventPublisher[T]`: publishes event batches as `messaging` envelopes on
+  one subject.
 
 ## Installation
 
-Configure private-module access using your normal GitHub credential flow, then install the tagged module:
-
-```bash
-go env -w GOPRIVATE='github.com/justusschock/*'
-go env -w GONOSUMDB='github.com/justusschock/*'
-go get github.com/justusperillieux/event-detection@v0.2.0
+```sh
+go get github.com/justusperillieux/event-detection@v0.1.0
 ```
 
-The only non-standard-library dependencies are:
+Requires Go 1.25 or newer. The only dependencies outside the standard
+library are:
 
-- [`github.com/justusperillieux/concurrency`](https://github.com/justusperillieux/concurrency) `v0.2.0` for bounded detector evaluation;
-- [`github.com/justusperillieux/messaging`](https://github.com/justusperillieux/messaging) `v0.2.0` for the publication port and envelopes.
+- [`github.com/justusperillieux/concurrency`](https://github.com/justusperillieux/concurrency)
+  for bounded detector evaluation;
+- [`github.com/justusperillieux/messaging`](https://github.com/justusperillieux/messaging)
+  for the publication port and envelopes.
 
-## End-to-end example
+## Quick start
 
-The root package is generic over both observation values and event payloads. Rules, storage, and transport remain replaceable:
+The root package is generic over both observation values and event
+payloads; rules, storage and transport stay replaceable. A runnable version
+is [`ExampleEngine`](example_test.go).
 
 ```go
 base := time.Now().UTC()
@@ -62,9 +85,9 @@ detector := eventdetection.DetectorFunc[int, string]{
 		match := sequence.Match(observations)
 		return eventdetection.Decision[string]{
 			Matched:        match.Matched,
-			EventID:       "node-1-temperature-rise",
-			Payload:       "hot",
-			Attributes:    map[string]string{"host": "node-1"},
+			EventID:        "node-1-temperature-rise",
+			Payload:        "hot",
+			Attributes:     map[string]string{"host": "node-1"},
 			ObservationIDs: match.ObservationIDs,
 			State:          []byte("evaluated"),
 		}, nil
@@ -94,17 +117,27 @@ if err != nil {
 return publisher.Publish(ctx, events)
 ```
 
-`messagePublisher` implements `messaging.Publisher[eventdetection.Event[string]]`; it can be an in-memory broker, a transport adapter, or an application decorator.
+`messagePublisher` implements `messaging.Publisher[eventdetection.Event[string]]`;
+it can be an in-memory broker, a transport adapter, or an application
+decorator.
 
-## Observations and events
+### Observations and events
 
-`Observation[T]` records an identity, observation time, typed value, and string attributes. `Event[T]` records an event identity, detector identity, detection time, typed payload, attributes, and the observations that contributed to it.
+`Observation[T]` records an identity, observation time, typed value and
+string attributes. `Event[T]` records an event identity, detector identity,
+detection time, typed payload, attributes and the observations that
+contributed to it.
 
-Use `NewObservation` and `NewEvent` instead of struct literals at trust boundaries. Both constructors require non-empty identities and non-zero times, normalize times to UTC, and copy attribute maps. Generic values and payloads follow normal Go value semantics; pointer, map, and slice contents inside `T` are not deep-copied.
+Use `NewObservation` and `NewEvent` instead of struct literals at trust
+boundaries. Both require non-empty identities and non-zero times, normalise
+times to UTC and copy attribute maps. Generic values and payloads follow
+normal Go value semantics; pointer, map and slice contents inside `T` are
+not deep-copied.
 
-## Bounded windows
+### Bounded windows
 
-`window.Window[T]` is a synchronized observation window bounded by both a positive time horizon and a positive item count:
+`window.Window[T]` is a synchronized observation window bounded by both a
+positive time horizon and a positive item count:
 
 ```go
 recent, err := window.New[Metric](5*time.Minute, 1_000)
@@ -115,21 +148,33 @@ recent.Add(observation)
 snapshot := recent.Snapshot(time.Now())
 ```
 
-Observations are ordered by `(ObservedAt, ID)`, independent of insertion order. Count eviction retains the newest entries in that order. Time eviction removes entries older than `now-horizon`; an entry exactly on the boundary remains. `Add` and `Snapshot` copy observation attribute maps so callers cannot mutate the window through shared metadata. Generic values still use shallow Go copies.
+Observations are ordered by `(ObservedAt, ID)`, independent of insertion
+order. Count eviction keeps the newest entries in that order. Time eviction
+removes entries older than `now - horizon`; an entry exactly on the boundary
+remains. `Add` and `Snapshot` copy attribute maps, so callers cannot change
+the window through shared metadata; generic values are still shallow Go
+copies. `Snapshot` evicts and therefore takes an exclusive lock; `Len(now)`
+equals `len(Snapshot(now))` and also evicts.
 
-`Snapshot` performs eviction and therefore takes an exclusive lock. `Len(now)` is equivalent to `len(Snapshot(now))` and also evicts expired entries.
+### Predicates and correlation
 
-## Predicates and correlation
+`rule.Predicate[T]` is a typed observation predicate. `rule.All` and
+`rule.Any` compose predicates without introducing a DSL.
 
-`rule.Predicate[T]` is a typed observation predicate. `rule.All` and `rule.Any` compose predicates without introducing a DSL.
+`rule.Sequence[T]` matches named steps in input order with a positive
+maximum gap between consecutive matched observations. Unrelated
+observations may occur between steps. A temporal regression or an excessive
+gap drops the partial match, and a newer observation matching the first
+step can restart it. `Match` returns the first complete sequence and its
+observation IDs.
 
-`rule.Sequence[T]` matches named steps in input order with a positive maximum gap between consecutive matched observations. Unrelated observations may occur between steps. A temporal regression or an excessive gap resets the partial match, and a newer observation matching the first step can restart it. `Match` returns the first complete sequence and its observation IDs.
+Pass observations in non-decreasing time order; `window.Snapshot` already
+provides it. A `Sequence` is immutable after construction and safe to reuse
+concurrently when its predicates are.
 
-Pass observations in nondecreasing timestamp order—`window.Snapshot` already provides that ordering. Sequence instances are immutable after construction and safe to reuse concurrently when their predicate functions are safe.
+### State and deduplication
 
-## State and deduplication
-
-The `state.Store` port contains two operations:
+The `state.Store` port has two operations:
 
 ```go
 type Store interface {
@@ -138,89 +183,135 @@ type Store interface {
 }
 ```
 
-An implementation must return `state.ErrNotFound` for a missing key and perform `CompareAndSwap` atomically against the expected version. A stale version returns `state.ErrConflict`. Stored and returned byte slices must not alias caller-owned memory. Versions are monotonically increasing per key.
+An implementation returns `state.ErrNotFound` for a missing key and
+performs `CompareAndSwap` atomically against the expected version (0 for a
+new key); a stale version returns `state.ErrConflict`. Versions increase
+monotonically per key, and stored and returned byte slices never alias
+caller-owned memory.
 
-`state.MemoryStore` is the synchronized reference implementation. It is useful for tests and process-local composition, but it is not durable across process restarts. Production adapters can implement the same port using a transactional database or another durable compare-and-swap store.
+`state.MemoryStore` is the synchronized reference implementation. It is
+useful for tests and process-local composition but is not durable across
+restarts; production adapters implement the same port on a transactional
+database or another durable compare-and-swap store.
 
-`state.Deduplicator` uses the store—not a cache—to claim a fingerprint for a positive TTL. Expiries use one canonical 12-byte representation: signed 64-bit Unix seconds followed by unsigned 32-bit nanoseconds. This preserves nanosecond precision before 1678 and after 2262 instead of relying on `time.Time.UnixNano`'s limited range. An entry is reclaimable exactly at expiry, and concurrent callers get at most one winner.
+`state.Deduplicator` uses the store, not a cache, to claim a fingerprint for
+a positive TTL. Expiries are stored in one canonical 12-byte form: signed
+64-bit Unix seconds followed by unsigned 32-bit nanoseconds. This keeps
+nanosecond precision before 1678 and after 2262 instead of relying on
+`time.Time.UnixNano`'s limited range. An entry can be reclaimed exactly at
+its expiry, and concurrent callers get at most one winner.
 
-The supported Unix-second range is `math.MinInt64` through `math.MaxInt64 - (-(time.Time{}).Unix())`, the largest upper bound that can be shifted to `time.Time`'s internal epoch without overflow. A claim time or positive TTL that exceeds this range returns `state.ErrInvalidDeduplicator` without writing. Malformed lengths, non-canonical nanoseconds, and persisted timestamps outside this range return `state.ErrCorruptState` without overwriting the record. Persistent compare-and-swap contention is bounded before returning `state.ErrConflict`.
+The supported Unix-second range is `math.MinInt64` through
+`math.MaxInt64 - (-(time.Time{}).Unix())`, the largest upper bound that can
+be shifted to `time.Time`'s internal epoch without overflow. A claim time or
+TTL that exceeds this range returns `state.ErrInvalidDeduplicator` without
+writing. Malformed lengths, non-canonical nanoseconds and persisted
+timestamps outside the range return `state.ErrCorruptState` without
+overwriting the record. Persistent compare-and-swap contention returns
+`state.ErrConflict` after a bounded number of attempts.
 
-## Detector engine
+### Detector engine
 
-Each `Detector[I,O]` has a unique, non-empty ID and receives observations plus its latest versioned checkpoint. It returns one `Decision[O]`, which may update checkpoint state with or without emitting an event.
+Each `Detector[I, O]` has a unique, non-empty ID and receives the
+observations plus its latest versioned checkpoint. It returns one
+`Decision[O]`, which may update the checkpoint with or without emitting an
+event.
 
 `Engine.Evaluate` has two phases:
 
-1. Detectors are sorted by ID, then loaded and evaluated with at most `Parallelism` callbacks running at once through `go-concurrency`. Each detector receives its own observation slice, copied attributes, and copied checkpoint bytes. If any load, detector, or event-validation operation fails, evaluation returns without writing any detector checkpoint or deduplication claim.
-2. Successful decisions are committed in detector-ID order. Every checkpoint uses compare-and-swap, including unmatched decisions. Matched events optionally claim deduplication and are returned in `(DetectorID, ID)` order.
+1. Detectors are sorted by ID, then loaded and evaluated with at most
+   `Parallelism` callbacks at once. Each detector receives its own
+   observation slice, copied attributes and copied checkpoint bytes. If any
+   load, detector or event validation fails, `Evaluate` returns without
+   writing any checkpoint or deduplication claim.
+2. Successful decisions are committed in detector-ID order. Every
+   checkpoint uses compare-and-swap, including unmatched decisions. Matched
+   events optionally claim deduplication and are returned in
+   `(DetectorID, ID)` order.
 
-The deduplicator is optional. When it is nil, every matched decision emits. When it is present, the engine scopes fingerprints unambiguously by detector ID and event ID.
+The deduplicator is optional: without one, every matched decision emits.
+With one, fingerprints are scoped unambiguously by detector ID and event ID.
 
-Store and deduplication calls are independent operations because the neutral ports do not require a cross-key transaction. If a commit-stage operation fails after earlier detectors committed, `Evaluate` returns the events already committed before that error together with the error. Callers must inspect both return values. Retrying is safe at the checkpoint and deduplication boundaries, but the library does not claim multi-detector atomicity or exactly-once publication.
+Store and deduplication calls are independent operations, because the
+neutral ports have no cross-key transaction. If a commit-stage operation
+fails after earlier detectors committed, `Evaluate` returns the events
+committed before the error together with the error, so callers must inspect
+both. Retrying is safe at the checkpoint and deduplication boundaries, but
+the library does not claim multi-detector atomicity or exactly-once
+publication.
 
-`Evaluate` may be called concurrently. Detector implementations, generic values reachable through observations, and a custom `Clock` must be safe for the concurrency their application permits. Cancellation stops further detector admission through `go-concurrency`; admitted detectors must honor their context to stop promptly.
+### Event publication
 
-## Event publication
+`EventPublisher[T]` converts events to `messaging` envelopes on one
+configured subject without whitespace. `Publish`:
 
-`EventPublisher[T]` converts events to `go-messaging` envelopes on one configured, non-whitespace subject. `Publish`:
-
-- returns context cancellation even for an empty batch;
-- validates the entire event batch before sending anything;
+- returns the context error, even for an empty batch;
+- validates the entire batch before sending anything;
 - sends events sequentially in input order;
-- copies event attributes and observation IDs at the envelope boundary; and
+- copies event attributes and observation IDs at the envelope boundary;
 - stops at the first envelope or publisher error.
 
-The underlying messaging publisher owns delivery guarantees, retries, persistence, and backpressure. This package does not combine checkpoint commits with transport publication in one transaction.
+The underlying messaging publisher owns delivery guarantees, retries,
+persistence and back-pressure. Checkpoint commits and publication are not
+one transaction.
 
-## Errors
+## Packages
 
-Stable errors support `errors.Is`:
+| Package | Import path | Purpose |
+|---|---|---|
+| `eventdetection` | `github.com/justusperillieux/event-detection` | Observations, events, detectors, the engine, the publisher and errors. |
+| `window` | `github.com/justusperillieux/event-detection/window` | Bounded observation windows. |
+| `rule` | `github.com/justusperillieux/event-detection/rule` | Predicates and sequence correlation. |
+| `state` | `github.com/justusperillieux/event-detection/state` | Checkpoint store port, in-memory store and deduplicator. |
 
-| Error | Meaning |
-| --- | --- |
-| `ErrInvalidObservation` | An observation has an empty identity or zero time. |
-| `ErrInvalidEvent` | An event has an empty identity, empty detector identity, or zero time. |
-| `ErrInvalidEngine` | Detectors, state, identities, uniqueness, or parallelism are invalid. |
-| `ErrInvalidDetector` | A `DetectorFunc` has no callback. |
-| `ErrInvalidPublisher` | The messaging publisher or subject is invalid. |
-| `ErrConflict` | Alias of `state.ErrConflict` for checkpoint compatibility. |
-| `state.ErrNotFound` | A state key does not exist. |
-| `state.ErrConflict` | Compare-and-swap observed a stale version or exhausted bounded contention. |
-| `state.ErrInvalidDeduplicator` | A deduplication claim has invalid configuration, input, or an unrepresentable expiry. |
-| `state.ErrCorruptState` | A persisted deduplication record is malformed. |
+## Design and guarantees
 
-Store, detector, publisher, and context errors are returned without losing their `errors.Is` identity. Multiple detector callback failures may be joined by `go-concurrency`.
+- **Concurrency.** `Engine.Evaluate`, `window.Window`, `state.MemoryStore`
+  and `state.Deduplicator` are safe for concurrent use. Detector
+  implementations, values reachable through observations and a custom
+  `Clock` must be safe for the concurrency the application permits.
+- **Cancellation.** Cancelling the context stops admission of further
+  detectors; admitted detectors must honour their context to stop promptly.
+  Store, deduplicator and publisher operations check the context before
+  acting.
+- **Errors.** Sentinel errors are matched with `errors.Is`:
 
-## Non-goals
+  | Error | Meaning |
+  | --- | --- |
+  | `ErrInvalidObservation` | An observation has an empty identity or zero time. |
+  | `ErrInvalidEvent` | An event has an empty identity, empty detector identity or zero time. |
+  | `ErrInvalidEngine` | Detectors, state, identities, uniqueness or parallelism are invalid. |
+  | `ErrInvalidDetector` | A `DetectorFunc` has no callback. |
+  | `ErrInvalidPublisher` | The messaging publisher or subject is invalid. |
+  | `ErrConflict` | Alias of `state.ErrConflict`. |
+  | `state.ErrNotFound` | A state key does not exist. |
+  | `state.ErrConflict` | Compare-and-swap saw a stale version or exhausted bounded contention. |
+  | `state.ErrInvalidDeduplicator` | A claim has invalid configuration or input, or an unrepresentable expiry. |
+  | `state.ErrCorruptState` | A persisted deduplication record is malformed. |
 
-This module deliberately does not provide:
+  Store, detector, publisher and context errors are returned without losing
+  their `errors.Is` identity; several detector failures are joined in
+  detector-ID order. The library never logs.
+- **Not provided.** A rule DSL, CEP query language or schema registry;
+  database drivers or distributed transactions; brokers or protocol
+  adapters; exactly-once publication; retries, scheduling, alert delivery
+  or UI; deep copies of generic values. These belong in adapters or
+  higher-level packages built on these contracts.
+- **Stability.** The module is `v0.x`: minor releases may break the API.
+  Every break is listed in the [changelog](CHANGELOG.md).
 
-- a rule DSL, CEP query language, or schema registry;
-- database drivers or distributed state transactions;
-- transport brokers or protocol adapters;
-- exactly-once event publication;
-- retries, scheduling, alert delivery, UI, or product-specific schemas;
-- deep copying of arbitrary generic values and payloads.
+## Documentation
 
-Those concerns belong in adapters or higher-level repositories built on these contracts.
+- API reference: [pkg.go.dev/github.com/justusperillieux/event-detection](https://pkg.go.dev/github.com/justusperillieux/event-detection)
+- Requirements and design decisions: [docs/](docs/README.md)
 
-## Development
+## Contributing
 
-Run the complete local verification suite with private-module access configured:
-
-```bash
-gofmt -w *.go rule/*.go state/*.go window/*.go
-go vet ./...
-go test -race ./...
-go test ./window -run '^$' -fuzz '^FuzzWindowNeverExceedsLimitAndRemainsOrdered$' -fuzztime=10s
-pre-commit run --all-files
-```
-
-Local implementation plans below `docs/` and local reports below `.superpowers/` are intentionally excluded from Git.
-
-GitHub Actions runs module verification, vet, examples, unit and integration tests, and race tests on Go 1.22.x through 1.26.x. Private dependencies are resolved with the repository's `GO_MODULES_TOKEN` Actions secret.
+Contributions go through pull requests; nothing is pushed to `main`
+directly. Read [AGENTS.md](AGENTS.md) first: it describes the docs-first
+process (PRDs and ADRs), the public API rules, and the checks to run before
+opening a pull request.
 
 ## License
 
-Apache License 2.0. See [LICENSE](LICENSE).
+Apache License 2.0. See [LICENSE](LICENSE) and [NOTICE](NOTICE).
