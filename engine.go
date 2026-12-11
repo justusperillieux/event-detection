@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/justusperillieux/concurrency"
+
 	"github.com/justusperillieux/event-detection/state"
 )
 

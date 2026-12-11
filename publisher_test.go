@@ -6,8 +6,9 @@ import (
 	"testing"
 	"time"
 
-	eventdetection "github.com/justusperillieux/event-detection"
 	"github.com/justusperillieux/messaging"
+
+	eventdetection "github.com/justusperillieux/event-detection"
 )
 
 func TestEventPublisherUsesConfiguredSubjectAndPreservesOrder(t *testing.T) {
